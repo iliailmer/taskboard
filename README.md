@@ -46,8 +46,11 @@ cargo install --path .
 # Create an empty tasklist (refuses to overwrite)
 tsk init
 
-# View tasks (default)
+# View tasks (default): ID, status, and title
 tsk
+
+# Also show descriptions and dates (tsk show <id> always shows them)
+tsk show --full
 
 # Add a titled task, optionally with a longer description
 tsk add "Task title"

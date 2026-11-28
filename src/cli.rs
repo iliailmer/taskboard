@@ -84,6 +84,8 @@ pub enum Commands {
         search: Option<String>,
         #[arg(short, long, help = "Display tasks in Kanban board view")]
         kanban: bool,
+        #[arg(long, help = "Also show descriptions and dates")]
+        full: bool,
         #[arg(long, help = "Print tasks as JSON")]
         json: bool,
     },
