@@ -2,18 +2,14 @@ use clap::ValueEnum;
 use serde::Serialize;
 use std::fmt;
 use std::io::{self, Write};
-use tabled::Tabled;
-#[derive(Debug, Clone, Copy, ValueEnum, Eq, Hash, PartialEq, Serialize, Tabled)]
+#[derive(Debug, Clone, Copy, ValueEnum, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
     #[value(name = "not_started", alias = "ns", alias = "todo", alias = "td")]
-    #[tabled(rename = "🚀 Not Started")]
     NotStarted,
-    #[tabled(rename = "⏳ In Progress")]
     #[value(name = "in_progress", alias = "ip")]
     InProgress,
     #[value(name = "done", alias = "d")]
-    #[tabled(rename = "✅ Done")]
     Done,
 }
 
@@ -48,10 +44,9 @@ impl fmt::Display for Status {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Tabled)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Task {
     pub id: i32,
-    #[tabled(inline)]
     pub status: Status,
     pub title: String,
     pub description: String,

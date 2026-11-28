@@ -9,7 +9,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use tabled::settings::object::Segment;
 use tabled::settings::{Modify, Width};
-use tabled::{Table, settings::Style};
+use tabled::{builder::Builder, settings::Style};
 #[derive(Debug)]
 pub struct Mngr {
     tasklist_path: String,
@@ -193,6 +193,7 @@ impl Mngr {
         &self,
         id: Option<i32>,
         kanban: bool,
+        full: bool,
         json: bool,
         status: Option<Status>,
         search: Option<String>,
@@ -234,14 +235,37 @@ impl Mngr {
         if kanban {
             self.display_kanban(&filtered_tasks);
         } else {
-            let builder = Table::builder(filtered_tasks).index().column(0).name(None);
-            let mut table = builder.build();
-            table
-                .with(Style::modern())
-                .with(Modify::new(Segment::all()).with(Width::wrap(64).keep_words(true)));
-            println!("{table}");
+            Self::display_table(&filtered_tasks, full || id.is_some());
         }
         Ok(())
+    }
+
+    fn display_table(tasks: &[Task], full: bool) {
+        let mut builder = Builder::default();
+        let mut header = vec!["ID", "Status", "Title"];
+        if full {
+            header.extend(["Description", "Date"]);
+        }
+        builder.push_record(header);
+        for task in tasks {
+            let mut row = vec![
+                task.id.to_string(),
+                task.status.to_string(),
+                task.title.clone(),
+            ];
+            if full {
+                row.extend([task.description.clone(), task.date.clone()]);
+            }
+            builder.push_record(row);
+        }
+        let mut table = builder.build();
+        if full {
+            table.with(Style::modern());
+        } else {
+            table.with(Style::sharp());
+        }
+        table.with(Modify::new(Segment::all()).with(Width::wrap(64).keep_words(true)));
+        println!("{table}");
     }
 
     fn display_kanban(&self, tasks: &[Task]) {

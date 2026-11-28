@@ -342,6 +342,15 @@ fn test_show_filters() {
     assert_eq!(ids(&["--search", "readme"]), [1]);
     assert_eq!(ids(&["--status", "ip", "--search", "docs"]), [3]);
     assert_eq!(ids(&["--id", "9"]), Vec::<i64>::new());
+
+    let table = |args: &[&str]| {
+        let mut full = vec!["--file", ".tasklist", "show"];
+        full.extend_from_slice(args);
+        String::from_utf8(run_command(&dir, &full).stdout).unwrap()
+    };
+    assert!(!table(&[]).contains("README section"));
+    assert!(table(&["--full"]).contains("README section"));
+    assert!(table(&["1"]).contains("README section"));
 }
 
 #[test]

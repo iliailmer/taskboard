@@ -111,10 +111,11 @@ fn main() {
             task_id,
             id,
             kanban,
+            full,
             json,
             status,
             search,
-        }) => mngr.list_tasks(task_id.or(id), kanban, json, status, search),
+        }) => mngr.list_tasks(task_id.or(id), kanban, full, json, status, search),
         Some(Commands::Delete { task_id, id, json }) => {
             let id = task_id.or(id).expect("clap enforces one id");
             mngr.delete_task(id)
@@ -137,7 +138,7 @@ fn main() {
                 println!("  tsk --help");
                 return;
             }
-            mngr.list_tasks(None, args.kanban, false, None, None)
+            mngr.list_tasks(None, args.kanban, false, false, None, None)
         },
     };
 
