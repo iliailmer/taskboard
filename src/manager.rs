@@ -4,7 +4,6 @@ use std::collections::hash_map::DefaultHasher;
 use std::fs::{File, OpenOptions};
 use std::hash::{Hash, Hasher};
 use std::io::{BufRead, BufReader, BufWriter, Error, ErrorKind, Write};
-use std::num::IntErrorKind;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use tabled::settings::object::Segment;
@@ -71,29 +70,17 @@ impl Mngr {
             if line.is_empty() {
                 continue;
             }
-            if line.starts_with("#max_id=") {
-                let id_str = line.strip_prefix("#max_id=").unwrap_or("");
-                max_id = match id_str.parse::<i32>() {
-                    Ok(id) => id,
-                    Err(e) if e.kind() == &IntErrorKind::Empty => {
-                        return Err(Error::new(
-                            ErrorKind::InvalidData,
-                            format!(
-                                "Error parsing {}, metadata string {}",
-                                self.tasklist_path, line
-                            ),
-                        ));
-                    },
-                    Err(_) => {
-                        return Err(Error::new(
-                            ErrorKind::InvalidData,
-                            format!(
-                                "Error parsing {}, metadata string {}",
-                                self.tasklist_path, line
-                            ),
-                        ));
-                    },
-                };
+            if let Some(id_str) = line.strip_prefix("#max_id=") {
+                let id = id_str.parse::<i32>().map_err(|_| {
+                    Error::new(
+                        ErrorKind::InvalidData,
+                        format!(
+                            "Error parsing {}, metadata string {}",
+                            self.tasklist_path, line
+                        ),
+                    )
+                })?;
+                max_id = max_id.max(id);
             }
             if !line.starts_with("#") && !line.is_empty() {
                 let migrated = Task::from_file_line(&line);
@@ -280,18 +267,28 @@ impl Mngr {
             .map(|(terminal_size::Width(w), _)| w as usize)
             .unwrap_or(100); // Default to 100 if detection fails
 
-        let column_width = ((terminal_width - 6) / 3).clamp(25, 50);
+        let column_width = (terminal_width.saturating_sub(6) / 3).clamp(25, 50);
 
         let columns = vec![
-            (Status::NotStarted, "🚀 NOT STARTED".cyan().bold()),
-            (Status::InProgress, "⏳ IN PROGRESS".yellow().bold()),
-            (Status::Done, "✅ DONE".green().bold()),
+            (
+                Status::NotStarted,
+                "🚀 NOT STARTED",
+                "🚀 NOT STARTED".cyan().bold(),
+            ),
+            (
+                Status::InProgress,
+                "⏳ IN PROGRESS",
+                "⏳ IN PROGRESS".yellow().bold(),
+            ),
+            (Status::Done, "✅ DONE", "✅ DONE".green().bold()),
         ];
 
-        // Print column headers
+        // Print column headers (each leading emoji is 2 terminal cells wide)
         println!();
-        for (_, header) in &columns {
-            print!("{:width$} ", header, width = column_width);
+        for (_, plain, header) in &columns {
+            let display_width = plain.chars().count() + 1;
+            let pad = column_width.saturating_sub(display_width);
+            print!("{}{} ", header, " ".repeat(pad));
         }
         println!();
 
@@ -306,7 +303,7 @@ impl Mngr {
 
         // Print tasks row by row
         for i in 0..max_tasks {
-            for (status, _) in &columns {
+            for (status, _, _) in &columns {
                 if let Some(task_list) = grouped.get(status) {
                     if let Some(task) = task_list.get(i) {
                         let id_prefix = format!("[{}] ", task.id);
@@ -334,15 +331,19 @@ impl Mngr {
             }
             println!();
 
-            for (status, _) in &columns {
+            for (status, _, _) in &columns {
                 if let Some(task_list) = grouped.get(status) {
                     if let Some(task) = task_list.get(i) {
-                        let date_display = if !task.date.is_empty() {
-                            format!("  {}", task.date.bright_black())
+                        if !task.date.is_empty() {
+                            let padded = format!(
+                                "{:width$}",
+                                format!("  {}", task.date),
+                                width = column_width
+                            );
+                            print!("{} ", padded.bright_black());
                         } else {
-                            String::new()
-                        };
-                        print!("{:width$} ", date_display, width = column_width);
+                            print!("{:width$} ", "", width = column_width);
+                        }
                     } else {
                         print!("{:width$} ", "", width = column_width);
                     }
