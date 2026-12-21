@@ -369,6 +369,24 @@ impl Mngr {
         Ok(deleted)
     }
 
+    pub fn restore_task(&self, task: Task, index: usize) -> Result<Task, Error> {
+        let _lock = self.acquire_write_lock()?;
+        let (mut tasks, mut max_id) = self.read_or_create_file()?;
+        if tasks.iter().any(|t| t.id == task.id) {
+            return Err(Error::new(
+                ErrorKind::AlreadyExists,
+                format!("Task with ID {} already exists", task.id),
+            ));
+        }
+        max_id = max_id.max(task.id);
+        let insert_at = index.min(tasks.len());
+        tasks.insert(insert_at, task.clone());
+
+        self.write_file(&tasks, max_id)?;
+
+        Ok(task)
+    }
+
     fn not_found(id: i32) -> Error {
         Error::new(
             std::io::ErrorKind::NotFound,
