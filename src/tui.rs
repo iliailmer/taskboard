@@ -796,7 +796,7 @@ fn ui(f: &mut Frame, app: &mut App) {
         )]),
         Line::from(vec![Span::styled(
             format!("Total tasks: {}", app.tasks.len()),
-            Style::default().fg(Color::DarkGray),
+            Style::default().fg(Color::Gray),
         )]),
     ])
     .alignment(Alignment::Center)
@@ -806,35 +806,8 @@ fn ui(f: &mut Frame, app: &mut App) {
     // Kanban board (3 columns)
     render_kanban_board(f, app, chunks[1]);
 
-    // Bottom bar: Input, Confirm, Search, Command, or Help
+    // Bottom bar: Confirm, Search, Command, or Help
     match app.mode {
-        AppMode::AddingTitle
-        | AppMode::AddingDescription
-        | AppMode::EditingTitle { .. }
-        | AppMode::EditingDescription { .. } => {
-            let title = match app.mode {
-                AppMode::AddingTitle => "New Task Title — Enter: next, Esc: cancel",
-                AppMode::AddingDescription => {
-                    "New Task Description — Enter: newline, Ctrl-S: save, Esc: cancel"
-                },
-                AppMode::EditingTitle { .. } => "Edit Task Title — Enter: next, Esc: cancel",
-                AppMode::EditingDescription { .. } => {
-                    "Edit Task Description — Enter: newline, Ctrl-S: save, Esc: cancel"
-                },
-                _ => unreachable!(),
-            };
-            let mut block = Block::default().borders(Borders::ALL).title(title);
-            if let Some(error) = &app.error_message {
-                block = block.title_bottom(Span::styled(
-                    error.as_str(),
-                    Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-                ));
-            }
-            let input = Paragraph::new(app.input.as_str())
-                .style(Style::default().fg(Color::Yellow))
-                .block(block);
-            f.render_widget(input, chunks[2]);
-        },
         AppMode::ConfirmDelete => {
             let confirm = Paragraph::new("Delete this task? (y/n)")
                 .style(Style::default().fg(Color::Red).add_modifier(Modifier::BOLD))
@@ -861,7 +834,12 @@ fn ui(f: &mut Frame, app: &mut App) {
                 );
             f.render_widget(prompt, chunks[2]);
         },
-        AppMode::Normal | AppMode::Help => {
+        AppMode::Normal
+        | AppMode::Help
+        | AppMode::AddingTitle
+        | AppMode::AddingDescription
+        | AppMode::EditingTitle { .. }
+        | AppMode::EditingDescription { .. } => {
             let help_lines = vec![
                 Line::from(vec![
                     Span::styled("Move: ", Style::default().add_modifier(Modifier::BOLD)),
@@ -911,8 +889,102 @@ fn ui(f: &mut Frame, app: &mut App) {
         },
     }
 
-    if app.mode == AppMode::Help {
-        render_help_overlay(f, f.area());
+    match app.mode {
+        AppMode::AddingTitle
+        | AppMode::AddingDescription
+        | AppMode::EditingTitle { .. }
+        | AppMode::EditingDescription { .. } => render_editor_overlay(f, app, f.area()),
+        AppMode::Help => render_help_overlay(f, f.area()),
+        _ => {},
+    }
+}
+
+fn editor_popup_rect(area: Rect, is_description: bool) -> Rect {
+    let target_width = ((area.width as usize * 3) / 4).clamp(50, 88) as u16;
+    let target_height = if is_description {
+        ((area.height as usize * 3) / 5).max(14) as u16
+    } else {
+        7
+    };
+    centered_rect(target_width, target_height, area)
+}
+
+fn wrapped_line_count(text: &str, inner_width: u16) -> u16 {
+    let width = inner_width.max(1) as usize;
+    let mut lines: usize = 0;
+    for raw_line in text.split('\n') {
+        let chars = raw_line.chars().count();
+        lines += chars.max(1).div_ceil(width);
+    }
+    lines.min(u16::MAX as usize) as u16
+}
+
+fn render_editor_overlay(f: &mut Frame, app: &App, area: Rect) {
+    let is_description = matches!(
+        app.mode,
+        AppMode::AddingDescription | AppMode::EditingDescription { .. }
+    );
+    let popup_area = editor_popup_rect(area, is_description);
+    f.render_widget(Clear, popup_area);
+
+    let header = match app.mode {
+        AppMode::AddingTitle => "New Task Title — Enter: next, Esc: cancel",
+        AppMode::AddingDescription => {
+            "New Task Description — Enter: newline, Ctrl-S: save, Esc: cancel"
+        },
+        AppMode::EditingTitle { .. } => "Edit Task Title — Enter: next, Esc: cancel",
+        AppMode::EditingDescription { .. } => {
+            "Edit Task Description — Enter: newline, Ctrl-S: save, Esc: cancel"
+        },
+        _ => unreachable!(),
+    };
+
+    let mut outer_block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::Yellow))
+        .title(header);
+    if let Some(error) = &app.error_message {
+        outer_block = outer_block.title_bottom(Span::styled(
+            error.as_str(),
+            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
+        ));
+    }
+
+    if is_description {
+        let inner = outer_block.inner(popup_area);
+        f.render_widget(outer_block, popup_area);
+
+        let sections = Layout::default()
+            .direction(Direction::Vertical)
+            .constraints([Constraint::Length(3), Constraint::Min(3)])
+            .split(inner);
+
+        let title_preview = Paragraph::new(app.draft_title.as_str())
+            .style(Style::default().fg(Color::Gray))
+            .block(Block::default().borders(Borders::ALL).title("Title"))
+            .wrap(Wrap { trim: false });
+        f.render_widget(title_preview, sections[0]);
+
+        let desc_block = Block::default().borders(Borders::ALL).title("Description");
+        let desc_inner = desc_block.inner(sections[1]);
+        let total_lines = wrapped_line_count(&app.input, desc_inner.width);
+        let scroll_y = total_lines.saturating_sub(desc_inner.height);
+        let desc_input = Paragraph::new(app.input.as_str())
+            .style(Style::default().fg(Color::Yellow))
+            .block(desc_block)
+            .wrap(Wrap { trim: false })
+            .scroll((scroll_y, 0));
+        f.render_widget(desc_input, sections[1]);
+    } else {
+        let inner = outer_block.inner(popup_area);
+        let total_lines = wrapped_line_count(&app.input, inner.width);
+        let scroll_y = total_lines.saturating_sub(inner.height);
+        let input = Paragraph::new(app.input.as_str())
+            .style(Style::default().fg(Color::Yellow))
+            .block(outer_block)
+            .wrap(Wrap { trim: false })
+            .scroll((scroll_y, 0));
+        f.render_widget(input, popup_area);
     }
 }
 
@@ -1014,29 +1086,34 @@ fn render_kanban_board(f: &mut Frame, app: &mut App, area: Rect) {
                     String::new()
                 };
 
-                let mut title_style = Style::default();
-                if is_selected {
-                    title_style = title_style.add_modifier(Modifier::BOLD);
-                }
+                let mut title_style = if is_selected {
+                    Style::default()
+                        .fg(Color::White)
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    Style::default()
+                };
                 if is_match {
                     title_style = title_style.fg(Color::Yellow);
                 }
 
+                let meta_style = if is_selected {
+                    Style::default().fg(Color::White)
+                } else {
+                    Style::default().fg(Color::Gray)
+                };
+
                 let mut content = vec![Line::from(vec![
-                    Span::styled(id_text, Style::default().fg(Color::DarkGray)),
+                    Span::styled(id_text, meta_style),
                     Span::raw(" "),
                     Span::styled(task.title.clone(), title_style),
                 ])];
-                content.extend(task.description.lines().map(|line| {
-                    Line::from(Span::styled(
-                        line.to_string(),
-                        Style::default().fg(Color::Gray),
-                    ))
-                }));
-                content.push(Line::from(vec![Span::styled(
-                    date_text,
-                    Style::default().fg(Color::DarkGray),
-                )]));
+                content.extend(
+                    task.description
+                        .lines()
+                        .map(|line| Line::from(Span::styled(line.to_string(), meta_style))),
+                );
+                content.push(Line::from(vec![Span::styled(date_text, meta_style)]));
 
                 let item = ListItem::new(content);
                 if is_selected {
@@ -1269,5 +1346,50 @@ mod tests {
         assert_eq!(app.mode, AppMode::Command);
         app.handle_key(key(KeyCode::Char('q')), now);
         assert!(app.handle_key(key(KeyCode::Enter), now));
+    }
+
+    #[test]
+    fn selected_date_is_readable_and_editor_popup_is_spacious() {
+        use ratatui::backend::TestBackend;
+
+        let (_dir, mut app) = test_app();
+        app.manager.add_task("Task A".into(), "".into()).unwrap();
+        app.reload_tasks().unwrap();
+        let date_prefix = app.tasks[0].date.chars().take(4).collect::<String>();
+
+        let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        terminal.draw(|f| ui(f, &mut app)).unwrap();
+        let buf = terminal.backend().buffer();
+        let mut found_date = false;
+        for y in 0..buf.area.height {
+            let row: String = (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect();
+            if let Some(col) = row.find(&date_prefix) {
+                let cell = &buf[(col as u16, y)];
+                assert_ne!(cell.fg, cell.bg, "selected date must contrast with bg");
+                found_date = true;
+                break;
+            }
+        }
+        assert!(found_date, "date should render in TUI");
+
+        // Description editor popup should be taller than the old 6-line bar and show latest line
+        app.mode = AppMode::AddingDescription;
+        app.draft_title = "Big task".into();
+        app.input = (1..=20)
+            .map(|i| format!("line-{i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let rect = editor_popup_rect(Rect::new(0, 0, 100, 30), true);
+        assert!(rect.height >= 14);
+        terminal.draw(|f| ui(f, &mut app)).unwrap();
+        let rendered: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(rendered.contains("Big task"));
+        assert!(rendered.contains("line-20"));
     }
 }
