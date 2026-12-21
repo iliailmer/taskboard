@@ -102,15 +102,20 @@ tsk tui
 
 **TUI Controls:**
 
-- `↑/k` and `↓/j` - Navigate tasks
-- `1/2/3` - Change status (Not Started/In Progress/Done)
-- `n` - Add a title, then an optional multiline description
-- `e` - Edit the selected task's title, then its description
+- `h/j/k/l` or arrow keys - Navigate columns and tasks
+- `gg` / `G` - Jump to first / last task in column
+- `H` / `L` or `1/2/3` - Move task to previous / next status column (Not Started / In Progress / Done)
+- `o` - Add a title, then an optional multiline description
+- `i` or `e` - Edit the selected task's title, then its description
 - `Enter` - Continue from title or insert a description newline
 - `Ctrl+S` - Save while editing a description
-- `d` - Delete task
+- `dd` or `x` - Delete task (with confirmation)
+- `u` - Undo last add, edit, move, or delete
+- `/` then `n` / `N` - Search titles and descriptions, jump to next / previous match
 - `r` - Reload tasks
-- `q` or Ctrl+C - Quit
+- `?` - Toggle keybinding help overlay
+- `Esc` - Cancel current mode or clear search
+- `q`, `:q`, or `Ctrl+C` - Quit
 
 ### Global Flags
 
