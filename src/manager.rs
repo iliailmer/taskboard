@@ -1,4 +1,4 @@
-use crate::task::{Status, Task};
+use crate::task::{Priority, Status, Task, sort_tasks};
 use colored::Colorize;
 use std::collections::hash_map::DefaultHasher;
 use std::fs::{File, OpenOptions};
@@ -101,7 +101,12 @@ impl Mngr {
         Ok((existing_tasks, max_id))
     }
 
-    pub fn add_task(&self, title: String, description: String) -> Result<Task, Error> {
+    pub fn add_task(
+        &self,
+        title: String,
+        description: String,
+        priority: Priority,
+    ) -> Result<Task, Error> {
         let _lock = self.acquire_write_lock()?;
 
         let title = Self::sanitize_title(&title);
@@ -116,7 +121,14 @@ impl Mngr {
         let (mut existing_tasks, mut max_id) = self.read_or_create_file()?;
         max_id += 1;
         let today = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
-        let task = Task::new(max_id, Status::NotStarted, title, description, today);
+        let task = Task::new(
+            max_id,
+            Status::NotStarted,
+            title,
+            description,
+            today,
+            priority,
+        );
         existing_tasks.push(task.clone());
 
         self.write_file(&existing_tasks, max_id)?;
@@ -130,10 +142,11 @@ impl Mngr {
         status: Option<Status>,
         title: Option<String>,
         description: Option<String>,
+        priority: Option<Priority>,
     ) -> Result<Task, Error> {
         let _lock = self.acquire_write_lock()?;
 
-        if status.is_none() && title.is_none() && description.is_none() {
+        if status.is_none() && title.is_none() && description.is_none() && priority.is_none() {
             return Err(Error::new(
                 std::io::ErrorKind::InvalidInput,
                 "Nothing to update",
@@ -162,6 +175,9 @@ impl Mngr {
         if let Some(description) = description {
             task.description = description;
         }
+        if let Some(priority) = priority {
+            task.priority = priority;
+        }
         task.date = chrono::Local::now().format("%Y-%m-%d %H:%M").to_string();
         let updated = task.clone();
 
@@ -176,6 +192,7 @@ impl Mngr {
         Ok(tasks)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn list_tasks(
         &self,
         id: Option<i32>,
@@ -183,6 +200,7 @@ impl Mngr {
         full: bool,
         json: bool,
         status: Option<Status>,
+        priority: Option<Priority>,
         search: Option<String>,
     ) -> Result<(), Error> {
         let tasks = self.get_tasks()?;
@@ -192,10 +210,11 @@ impl Mngr {
         }
 
         let needle = search.map(|f| f.to_lowercase());
-        let filtered_tasks: Vec<Task> = tasks
+        let mut filtered_tasks: Vec<Task> = tasks
             .into_iter()
             .filter(|t| id.is_none_or(|id| id == t.id))
             .filter(|t| status.is_none_or(|s| s == t.status))
+            .filter(|t| priority.is_none_or(|p| p == t.priority))
             .filter(|t| {
                 needle.as_ref().is_none_or(|needle| {
                     t.title.to_lowercase().contains(needle)
@@ -203,6 +222,7 @@ impl Mngr {
                 })
             })
             .collect();
+        sort_tasks(&mut filtered_tasks);
         if json {
             let output = serde_json::to_string_pretty(&filtered_tasks).map_err(Error::other)?;
             println!("{output}");
@@ -229,7 +249,7 @@ impl Mngr {
 
     fn display_table(tasks: &[Task], full: bool) {
         let mut builder = Builder::default();
-        let mut header = vec!["ID", "Status", "Title"];
+        let mut header = vec!["ID", "Priority", "Status", "Title"];
         if full {
             header.extend(["Description", "Date"]);
         }
@@ -237,6 +257,7 @@ impl Mngr {
         for task in tasks {
             let mut row = vec![
                 task.id.to_string(),
+                task.priority.to_string(),
                 task.status.to_string(),
                 task.title.clone(),
             ];
@@ -306,7 +327,11 @@ impl Mngr {
             for (status, _, _) in &columns {
                 if let Some(task_list) = grouped.get(status) {
                     if let Some(task) = task_list.get(i) {
-                        let id_prefix = format!("[{}] ", task.id);
+                        let id_prefix = if task.priority == Priority::None {
+                            format!("[{}] ", task.id)
+                        } else {
+                            format!("[{}] [{}] ", task.id, task.priority.as_label())
+                        };
                         let title_max_len = column_width.saturating_sub(id_prefix.len() + 3);
 
                         let truncated = if task.title.chars().count() > title_max_len {

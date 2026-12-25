@@ -1,5 +1,5 @@
 use crate::manager::Mngr;
-use crate::task::{Status, Task};
+use crate::task::{Priority, Status, Task, sort_tasks};
 use crossterm::{
     event::{
         self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent, KeyEventKind,
@@ -70,7 +70,8 @@ enum UndoAction {
 
 impl App {
     pub fn new(manager: Mngr) -> io::Result<App> {
-        let tasks = manager.get_tasks()?;
+        let mut tasks = manager.get_tasks()?;
+        sort_tasks(&mut tasks);
         let mut app = App {
             manager,
             tasks,
@@ -93,6 +94,7 @@ impl App {
     fn reload_tasks(&mut self) -> io::Result<()> {
         let old_task_id = self.get_selected_task().map(|t| t.id);
         self.tasks = self.manager.get_tasks()?;
+        sort_tasks(&mut self.tasks);
         if let Some(task_id) = old_task_id
             && self.select_task_by_id(task_id)
         {
@@ -252,7 +254,7 @@ impl App {
             return Ok(());
         }
         self.manager
-            .update_task(task.id, Some(status), None, None)
+            .update_task(task.id, Some(status), None, None, None)
             .map_err(io::Error::other)?;
         self.undo_stack.push(UndoAction::Updated {
             id: task.id,
@@ -286,7 +288,7 @@ impl App {
     fn add_task(&mut self) -> io::Result<()> {
         let created = self
             .manager
-            .add_task(self.draft_title.clone(), self.input.clone())
+            .add_task(self.draft_title.clone(), self.input.clone(), Priority::None)
             .map_err(io::Error::other)?;
         self.undo_stack.push(UndoAction::Added { id: created.id });
         self.reset_editor();
@@ -305,6 +307,7 @@ impl App {
                 None,
                 Some(self.draft_title.clone()),
                 Some(self.input.clone()),
+                None,
             )
             .map_err(io::Error::other)?;
         if let Some(prev) = previous {
@@ -341,6 +344,7 @@ impl App {
                     Some(*status),
                     Some(title.clone()),
                     Some(description.clone()),
+                    None,
                 )
                 .map(|t| Some(t.id))
                 .map_err(io::Error::other),
@@ -1103,11 +1107,24 @@ fn render_kanban_board(f: &mut Frame, app: &mut App, area: Rect) {
                     Style::default().fg(Color::Gray)
                 };
 
-                let mut content = vec![Line::from(vec![
-                    Span::styled(id_text, meta_style),
-                    Span::raw(" "),
-                    Span::styled(task.title.clone(), title_style),
-                ])];
+                let mut header_spans = vec![Span::styled(id_text, meta_style), Span::raw(" ")];
+                if task.priority != Priority::None {
+                    let prio_color = match task.priority {
+                        Priority::P0 => Color::Red,
+                        Priority::P1 => Color::Yellow,
+                        Priority::P2 => Color::Cyan,
+                        Priority::P3 => Color::Gray,
+                        Priority::None => Color::Gray,
+                    };
+                    header_spans.push(Span::styled(
+                        format!("[{}]", task.priority.as_label()),
+                        Style::default().fg(prio_color).add_modifier(Modifier::BOLD),
+                    ));
+                    header_spans.push(Span::raw(" "));
+                }
+                header_spans.push(Span::styled(task.title.clone(), title_style));
+
+                let mut content = vec![Line::from(header_spans)];
                 content.extend(
                     task.description
                         .lines()
@@ -1208,11 +1225,18 @@ mod tests {
     #[test]
     fn vim_navigation_and_pending_sequences() {
         let (_dir, mut app) = test_app();
-        app.manager.add_task("One".into(), "".into()).unwrap();
-        app.manager.add_task("Two".into(), "".into()).unwrap();
-        let three = app.manager.add_task("Three".into(), "".into()).unwrap();
         app.manager
-            .update_task(three.id, Some(Status::Done), None, None)
+            .add_task("One".into(), "".into(), Priority::None)
+            .unwrap();
+        app.manager
+            .add_task("Two".into(), "".into(), Priority::None)
+            .unwrap();
+        let three = app
+            .manager
+            .add_task("Three".into(), "".into(), Priority::None)
+            .unwrap();
+        app.manager
+            .update_task(three.id, Some(Status::Done), None, None, None)
             .unwrap();
         app.reload_tasks().unwrap();
 
@@ -1309,14 +1333,14 @@ mod tests {
     fn vim_search_command_and_help() {
         let (_dir, mut app) = test_app();
         app.manager
-            .add_task("Write docs".into(), "README".into())
+            .add_task("Write docs".into(), "README".into(), Priority::None)
             .unwrap();
         let second = app
             .manager
-            .add_task("Fix bug".into(), "docs typo".into())
+            .add_task("Fix bug".into(), "docs typo".into(), Priority::None)
             .unwrap();
         app.manager
-            .update_task(second.id, Some(Status::Done), None, None)
+            .update_task(second.id, Some(Status::Done), None, None, None)
             .unwrap();
         app.reload_tasks().unwrap();
 
@@ -1353,7 +1377,9 @@ mod tests {
         use ratatui::backend::TestBackend;
 
         let (_dir, mut app) = test_app();
-        app.manager.add_task("Task A".into(), "".into()).unwrap();
+        app.manager
+            .add_task("Task A".into(), "".into(), Priority::None)
+            .unwrap();
         app.reload_tasks().unwrap();
         let date_prefix = app.tasks[0].date.chars().take(4).collect::<String>();
 

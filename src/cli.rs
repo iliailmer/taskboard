@@ -1,4 +1,4 @@
-use crate::task::Status;
+use crate::task::{Priority, Status};
 use clap::{Parser, Subcommand};
 #[derive(Parser, Debug)]
 #[command(
@@ -46,6 +46,12 @@ pub enum Commands {
         title: Option<String>,
         #[arg(short, long, help = "Optional longer description")]
         description: Option<String>,
+        #[arg(
+            short,
+            long,
+            help = "Task priority (p0/urgent, p1/high, p2/normal, p3/low, none)"
+        )]
+        priority: Option<Priority>,
         #[arg(long, help = "Print the new task as JSON")]
         json: bool,
     },
@@ -67,6 +73,12 @@ pub enum Commands {
         title: Option<String>,
         #[arg(short, long, help = "New description")]
         description: Option<String>,
+        #[arg(
+            short,
+            long,
+            help = "New priority (p0/urgent, p1/high, p2/normal, p3/low, none)"
+        )]
+        priority: Option<Priority>,
         #[arg(long, help = "Print the updated task as JSON")]
         json: bool,
     },
@@ -80,6 +92,8 @@ pub enum Commands {
         id: Option<i32>,
         #[arg(short, long, help = "Filter by status")]
         status: Option<Status>,
+        #[arg(short, long, help = "Filter by priority")]
+        priority: Option<Priority>,
         #[arg(long, help = "Search and return matching by substring")]
         search: Option<String>,
         #[arg(short, long, help = "Display tasks in Kanban board view")]

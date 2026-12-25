@@ -108,7 +108,7 @@ fn test_separators_in_title_do_not_corrupt_row() {
 
     let content = fs::read_to_string(dir.join(".tasklist")).unwrap();
     let row = content.lines().find(|l| !l.starts_with('#')).unwrap();
-    assert_eq!(row.split('\t').count(), 5, "row: {:?}", row);
+    assert_eq!(row.split('\t').count(), 6, "row: {:?}", row);
     assert!(row.contains("part1 part2 part3"));
 }
 
@@ -122,7 +122,9 @@ fn test_legacy_format_is_read_and_migrated() {
     )
     .unwrap();
 
-    assert_eq!(read_json(&dir)[0]["title"], "Old 1");
+    let tasks = read_json(&dir);
+    assert_eq!(tasks[0]["title"], "Old 1");
+    assert_eq!(tasks[0]["priority"], "none");
 
     ok(&dir, &["add", "New"]);
     let content = fs::read_to_string(dir.join(".tasklist")).unwrap();
@@ -131,7 +133,7 @@ fn test_legacy_format_is_read_and_migrated() {
         content
             .lines()
             .filter(|l| !l.starts_with('#'))
-            .all(|l| l.split('\t').count() == 5),
+            .all(|l| l.split('\t').count() == 6),
         "content: {content}"
     );
 }
@@ -467,4 +469,44 @@ fn test_agent_lifecycle() {
 
     assert_eq!(run(&["delete", "1", "--json"]), (1, String::new()));
     assert_eq!(run(&["init"]).0, 1);
+}
+
+#[test]
+fn test_task_priority_sort_filter_and_legacy_compat() {
+    let temp_dir = TempDir::new().unwrap();
+    let dir = temp_dir.path().to_path_buf();
+
+    // 5-field row from v0.3/v0.4 loads cleanly as priority = "none"
+    fs::write(
+        dir.join(".tasklist"),
+        "#max_id=1\n1\t🚀 Not Started\tLegacy task\tbody\t2025-01-01 10:00\n",
+    )
+    .unwrap();
+    assert_eq!(read_json(&dir)[0]["priority"], "none");
+
+    ok(&dir, &["add", "Low item", "-p", "low"]);
+    ok(&dir, &["add", "Urgent item", "-p", "urgent"]);
+    ok(&dir, &["add", "High item", "-p", "p1"]);
+
+    // Sorted by priority (p0, p1, p3, none) then by id
+    let tasks = read_json(&dir);
+    let ids: Vec<i64> = tasks
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![3, 4, 2, 1]);
+    assert_eq!(tasks[0]["priority"], "p0");
+
+    // Update and clear priority, filter by priority, reject invalid priority
+    ok(&dir, &["update", "1", "-p", "p0"]);
+    ok(&dir, &["update", "3", "-p", "none"]);
+    let filtered = run_command(&dir, &["--file", ".tasklist", "show", "-p", "p0", "--json"]);
+    assert!(filtered.status.success());
+    let p0: Value = serde_json::from_slice(&filtered.stdout).unwrap();
+    assert_eq!(p0.as_array().unwrap().len(), 1);
+    assert_eq!(p0[0]["id"], 1);
+
+    fails(&dir, &["add", "Bad", "-p", "critical"], "invalid value");
 }
