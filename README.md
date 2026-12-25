@@ -52,14 +52,15 @@ tsk
 # Also show descriptions and dates (tsk show <id> always shows them)
 tsk show --full
 
-# Add a titled task, optionally with a longer description
+# Add a titled task, optionally with a longer description and priority
 tsk add "Task title"
-tsk a "Task title" --description "Longer body"
-tsk add --title "Task title" -d "Longer body"
+tsk a "Task title" --description "Longer body" -p p0
+tsk add --title "Task title" -d "Longer body" --priority urgent
 
-# Update any combination of status, title, and description
+# Update any combination of status, title, description, and priority
 tsk update 1 --status in_progress
-tsk u 1 --title "New title" --description "New body"
+tsk u 1 --title "New title" --description "New body" -p high
+tsk update 1 -p none  # clear priority
 
 # Delete task
 tsk delete 1
@@ -74,10 +75,10 @@ tsk show --kanban
 # Machine-readable view
 tsk show --json
 
-# Filter by ID, status, or text in the title or description (case-insensitive);
+# Filter by ID, status, priority, or text in the title or description (case-insensitive);
 # filters combine, and work with --kanban and --json
 tsk show 3
-tsk show --status ip --search docs
+tsk show --status ip --priority p0 --search docs
 
 # add, update, and delete print the affected task ("Added #3: Task title");
 # with --json they print it as one JSON object
@@ -91,6 +92,16 @@ Use shorter status values:
 - `ip` = in_progress
 - `d` = done
 - `ns` = not_started
+
+### Priority Aliases
+
+Tasks sort by priority (`p0` first, `none` last), then by ID:
+
+- `p0` = `urgent`
+- `p1` = `high`
+- `p2` = `medium` / `normal`
+- `p3` = `low`
+- `none` = default (no priority)
 
 ### Interactive TUI
 
@@ -130,14 +141,15 @@ a parent directory, as git finds `.git`. The search stops at the git repository
 root; if no tasklist is found, a new one goes there (or in the current directory
 outside a repository).
 
-Tasks are stored in `.tasklist` as five tab-separated fields: ID, status, title,
-escaped description, and date. Embedded description newlines are stored as `\n`;
-existing four-field files migrate on their next mutation.
+Tasks are stored in `.tasklist` as six tab-separated fields: ID, status, title,
+escaped description, date, and priority. Embedded description newlines are
+stored as `\n`; existing four- and five-field files still load and migrate on
+their next mutation.
 
 ```
 #max_id=3
-1\t🚀 Not Started\tWrite documentation\tSee the install section\t2025-12-26 10:00
-2\t⏳ In Progress\tImplement feature\tMultiline\nbody survives\t2025-12-26 11:30
+1\t🚀 Not Started\tWrite documentation\tSee the install section\t2025-12-26 10:00\tp0
+2\t⏳ In Progress\tImplement feature\tMultiline\nbody survives\t2025-12-26 11:30\t
 ```
 
 ## Development

@@ -89,11 +89,16 @@ fn main() {
             text,
             title,
             description,
+            priority,
             json,
         }) => {
             let title = text.or(title).expect("clap enforces one title");
-            mngr.add_task(title, description.unwrap_or_default())
-                .and_then(|task| report("Added", &task, json))
+            mngr.add_task(
+                title,
+                description.unwrap_or_default(),
+                priority.unwrap_or_default(),
+            )
+            .and_then(|task| report("Added", &task, json))
         },
         Some(Commands::Update {
             task_id,
@@ -101,10 +106,11 @@ fn main() {
             status,
             title,
             description,
+            priority,
             json,
         }) => {
             let id = task_id.or(id).expect("clap enforces one id");
-            mngr.update_task(id, status, title, description)
+            mngr.update_task(id, status, title, description, priority)
                 .and_then(|task| report("Updated", &task, json))
         },
         Some(Commands::Show {
@@ -114,8 +120,9 @@ fn main() {
             full,
             json,
             status,
+            priority,
             search,
-        }) => mngr.list_tasks(task_id.or(id), kanban, full, json, status, search),
+        }) => mngr.list_tasks(task_id.or(id), kanban, full, json, status, priority, search),
         Some(Commands::Delete { task_id, id, json }) => {
             let id = task_id.or(id).expect("clap enforces one id");
             mngr.delete_task(id)
@@ -138,7 +145,7 @@ fn main() {
                 println!("  tsk --help");
                 return;
             }
-            mngr.list_tasks(None, args.kanban, false, false, None, None)
+            mngr.list_tasks(None, args.kanban, false, false, None, None, None)
         },
     };
 
